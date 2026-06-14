@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Designer</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; flex-direction: column; gap: 0.75rem; }
+    input[type="text"] { padding: 0.5rem; }
+    button { padding: 0.5rem 1rem; cursor: pointer; width: fit-content; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #status { color: #555; min-height: 1.25rem; }
+    #error { color: #b00020; white-space: pre-wrap; min-height: 1.25rem; }
+    #result { margin-top: 1rem; max-width: 100%; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Generate image</h1>
+  <form id="gen-form" enctype="multipart/form-data">
+    <input type="text" name="prompt" placeholder="Describe your image..." required />
+    <input type="file" name="image" accept="image/*" />
+    <button type="submit" id="submit-btn">Generate</button>
+  </form>
+  <p id="status" aria-live="polite"></p>
+  <p id="error" role="alert"></p>
+  <img id="result" alt="Generated image" hidden />
+
+  <script>
+    (function () {
+      var form = document.getElementById("gen-form");
+      var statusEl = document.getElementById("status");
+      var errorEl = document.getElementById("error");
+      var resultImg = document.getElementById("result");
+      var submitBtn = document.getElementById("submit-btn");
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        errorEl.textContent = "";
+        statusEl.textContent = "Generating…";
+        resultImg.hidden = true;
+        submitBtn.disabled = true;
+
+        var formData = new FormData(form);
+        var fileInput = form.querySelector('input[name="image"]');
+        if (fileInput && !fileInput.files.length) {
+          formData.delete("image");
+        }
+
+        fetch("/generate", { method: "POST", body: formData })
+          .then(function (res) {
+            var ct = res.headers.get("content-type") || "";
+            if (res.ok && ct.indexOf("image/") !== -1) {
+              return res.blob().then(function (blob) {
+                var url = URL.createObjectURL(blob);
+                if (resultImg.dataset.objectUrl) {
+                  URL.revokeObjectURL(resultImg.dataset.objectUrl);
+                }
+                resultImg.dataset.objectUrl = url;
+                resultImg.src = url;
+                resultImg.hidden = false;
+                statusEl.textContent = "";
+              });
+            }
+            return res.json().then(function (body) {
+              var msg = (body && (body.details || body.error)) || res.statusText || "Request failed";
+              throw new Error(msg);
+            });
+          })
+          .catch(function (err) {
+            statusEl.textContent = "";
+            errorEl.textContent = err.message || String(err);
+          })
+          .finally(function () {
+            submitBtn.disabled = false;
+          });
+      });
+    })();
+  </script>
+</body>
+</html>
